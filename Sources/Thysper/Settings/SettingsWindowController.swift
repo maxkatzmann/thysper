@@ -1,0 +1,280 @@
+import AppKit
+
+/// Four-tab settings window: Setup · Models · Hotkey · General.
+@MainActor
+final class SettingsWindowController: NSWindowController {
+
+    private let modelManager: ModelManager
+    private var tabView: NSTabView!
+
+    init(modelManager: ModelManager) {
+        self.modelManager = modelManager
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 360),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Thysper Settings"
+        window.center()
+        super.init(window: window)
+        buildUI()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: - Build
+
+    private func buildUI() {
+        // Remove old tabView if rebuilding
+        tabView?.removeFromSuperview()
+
+        tabView = NSTabView(frame: .zero)
+        tabView.translatesAutoresizingMaskIntoConstraints = false
+        tabView.tabViewType = .topTabsBezelBorder
+
+        tabView.addTabViewItem(makeItem(label: "Setup",   view: setupTab()))
+        tabView.addTabViewItem(makeItem(label: "Models",  view: modelsTab()))
+        tabView.addTabViewItem(makeItem(label: "Hotkey",  view: hotkeyTab()))
+        tabView.addTabViewItem(makeItem(label: "General", view: generalTab()))
+
+        window!.contentView!.addSubview(tabView)
+        NSLayoutConstraint.activate([
+            tabView.leadingAnchor.constraint(equalTo: window!.contentView!.leadingAnchor, constant: 12),
+            tabView.trailingAnchor.constraint(equalTo: window!.contentView!.trailingAnchor, constant: -12),
+            tabView.topAnchor.constraint(equalTo: window!.contentView!.topAnchor, constant: 12),
+            tabView.bottomAnchor.constraint(equalTo: window!.contentView!.bottomAnchor, constant: -12),
+        ])
+    }
+
+    /// Refresh just the Models tab in-place (called after download/remove).
+    private func refreshModelsTab() {
+        guard let item = tabView.tabViewItem(at: 1) as NSTabViewItem? else {
+            buildUI(); return
+        }
+        item.view = modelsTab()
+    }
+
+    private func makeItem(label: String, view: NSView) -> NSTabViewItem {
+        let item = NSTabViewItem()
+        item.label = label
+        item.view = view
+        return item
+    }
+
+    // MARK: - Tabs
+
+    private func setupTab() -> NSView {
+        let v = NSView()
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: "Getting Started")
+        title.font = NSFont.boldSystemFont(ofSize: 16)
+
+        let micPermission = permissionRow(
+            icon: "mic.fill",
+            label: "Microphone",
+            detail: "Required for audio capture",
+            action: #selector(openMicSettings)
+        )
+        let axPermission = permissionRow(
+            icon: "keyboard",
+            label: "Accessibility",
+            detail: "Required for global hotkey & paste",
+            action: #selector(openAxSettings)
+        )
+
+        stack.addArrangedSubview(title)
+        stack.addArrangedSubview(micPermission)
+        stack.addArrangedSubview(axPermission)
+
+        v.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+        ])
+        return v
+    }
+
+    private func modelsTab() -> NSView {
+        let v = NSView()
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        for model in ModelManager.availableModels {
+            stack.addArrangedSubview(modelRow(model))
+        }
+
+        v.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+        ])
+        return v
+    }
+
+    private func hotkeyTab() -> NSView {
+        let v = NSView()
+        let label = NSTextField(labelWithString: "Global hotkey: Globe/Fn key (single tap)")
+        label.font = NSFont.systemFont(ofSize: 13)
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        let note = NSTextField(wrappingLabelWithString:
+            "The Globe key (🌐) is used by default. Future versions will allow customizing the key.")
+        note.font = NSFont.systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+        note.translatesAutoresizingMaskIntoConstraints = false
+
+        v.addSubview(label)
+        v.addSubview(note)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            label.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+            note.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
+            note.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            note.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
+        ])
+        return v
+    }
+
+    private func generalTab() -> NSView {
+        let v = NSView()
+        let label = NSTextField(labelWithString: "Launch at Login")
+        label.font = NSFont.systemFont(ofSize: 13)
+        label.translatesAutoresizingMaskIntoConstraints = false
+
+        let toggle = NSSwitch()
+        toggle.state = UserDefaults.standard.bool(forKey: "launchAtLogin") ? .on : .off
+        toggle.target = self
+        toggle.action = #selector(toggleLaunchAtLogin(_:))
+        toggle.translatesAutoresizingMaskIntoConstraints = false
+
+        v.addSubview(label)
+        v.addSubview(toggle)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
+            label.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
+            label.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+            toggle.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            toggle.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+        ])
+        return v
+    }
+
+    // MARK: - Helper views
+
+    private func permissionRow(icon: String, label: String, detail: String, action: Selector) -> NSView {
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 8
+
+        let img = NSImageView()
+        img.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        img.contentTintColor = .secondaryLabelColor
+        img.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        let labelStack = NSStackView()
+        labelStack.orientation = .vertical
+        labelStack.alignment = .leading
+        labelStack.spacing = 2
+        let titleLabel = NSTextField(labelWithString: label)
+        titleLabel.font = NSFont.systemFont(ofSize: 13)
+        let detailLabel = NSTextField(labelWithString: detail)
+        detailLabel.font = NSFont.systemFont(ofSize: 11)
+        detailLabel.textColor = .secondaryLabelColor
+        labelStack.addArrangedSubview(titleLabel)
+        labelStack.addArrangedSubview(detailLabel)
+
+        let btn = NSButton(title: "Open Settings…", target: self, action: action)
+        btn.bezelStyle = .rounded
+        btn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        row.addArrangedSubview(img)
+        row.addArrangedSubview(labelStack)
+        row.addArrangedSubview(btn)
+        return row
+    }
+
+    private func modelRow(_ model: ModelManager.ModelInfo) -> NSView {
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 8
+
+        let info = NSStackView()
+        info.orientation = .vertical
+        info.alignment = .leading
+        info.spacing = 2
+
+        let name = NSTextField(labelWithString: model.displayName)
+        name.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let desc = NSTextField(labelWithString: "\(model.description)  \(model.sizeDescription)")
+        desc.font = NSFont.systemFont(ofSize: 11)
+        desc.textColor = .secondaryLabelColor
+        info.addArrangedSubview(name)
+        info.addArrangedSubview(desc)
+
+        // State-driven button
+        let state = modelManager.modelStates[model.id] ?? .notDownloaded
+        let btn: NSButton
+        switch state {
+        case .notDownloaded:
+            btn = NSButton(title: "Download", target: self, action: #selector(downloadModel(_:)))
+            btn.identifier = NSUserInterfaceItemIdentifier(model.id)
+        case .downloading(let progress):
+            btn = NSButton(title: String(format: "%.0f%%", progress * 100), target: nil, action: nil)
+            btn.isEnabled = false
+        case .downloaded:
+            btn = NSButton(title: "Remove", target: self, action: #selector(removeModel(_:)))
+            btn.identifier = NSUserInterfaceItemIdentifier(model.id)
+        case .failed(let msg):
+            btn = NSButton(title: "Retry", target: self, action: #selector(downloadModel(_:)))
+            btn.identifier = NSUserInterfaceItemIdentifier(model.id)
+            btn.toolTip = msg
+        }
+        btn.bezelStyle = .rounded
+        btn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        row.addArrangedSubview(info)
+        row.addArrangedSubview(btn)
+        return row
+    }
+
+    // MARK: - Actions
+
+    @objc private func openMicSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+    }
+
+    @objc private func openAxSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    @objc private func downloadModel(_ sender: NSButton) {
+        let modelId = sender.identifier!.rawValue
+        Task {
+            try? await modelManager.download(modelId: modelId)
+            refreshModelsTab()
+        }
+    }
+
+    @objc private func removeModel(_ sender: NSButton) {
+        let modelId = sender.identifier!.rawValue
+        modelManager.remove(modelId: modelId)
+        refreshModelsTab()
+    }
+
+    @objc private func toggleLaunchAtLogin(_ sender: NSSwitch) {
+        UserDefaults.standard.set(sender.state == .on, forKey: "launchAtLogin")
+        // ServiceManagement registration would go here for a full implementation
+    }
+}

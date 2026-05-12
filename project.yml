@@ -1,0 +1,45 @@
+name: Thysper
+
+options:
+  bundleIdPrefix: com.mkatzmann
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+packages: {}
+
+targets:
+  Thysper:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/Thysper
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/Thysper.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mkatzmann.thysper
+        PRODUCT_NAME: Thysper
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: 6.0
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        INFOPLIST_FILE: Sources/Thysper/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/Thysper/Resources/Thysper.entitlements
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_APP_SANDBOX: NO
+        SWIFT_STRICT_CONCURRENCY: targeted
+        CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF: NO
+    dependencies: []
+
+schemes:
+  Thysper:
+    build:
+      targets:
+        Thysper: all
+    run:
+      config: Debug
+    archive:
+      config: Release

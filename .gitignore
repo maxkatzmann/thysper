@@ -1,0 +1,18 @@
+# Generated Xcode project — edit project.yml instead
+Thysper.xcodeproj/
+
+# Build output
+.build/
+DerivedData/
+
+# Xcode user state
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcscmblueprint
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Downloaded speech models (large, user-specific)
+Sources/Thysper/Resources/Models/

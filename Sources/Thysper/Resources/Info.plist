@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hide from Dock — Thysper lives in the menu bar only -->
+    <key>LSUIElement</key>
+    <true/>
+
+    <!-- Privacy usage descriptions — shown in system permission dialogs -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Thysper uses the microphone to transcribe your speech in real time.</string>
+
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Thysper simulates a paste keystroke to insert dictated text into the active app.</string>
+
+    <!-- App metadata -->
+    <key>CFBundleName</key>
+    <string>Thysper</string>
+
+    <key>CFBundleDisplayName</key>
+    <string>Thysper</string>
+
+    <key>CFBundleIdentifier</key>
+    <string>com.mkatzmann.thysper</string>
+
+    <key>CFBundleShortVersionString</key>
+    <string>0.1</string>
+
+    <key>CFBundleVersion</key>
+    <string>1</string>
+
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+
+    <key>CFBundleExecutable</key>
+    <string>Thysper</string>
+
+    <key>NSHighResolutionCapable</key>
+    <true/>
+
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+</dict>
+</plist>
