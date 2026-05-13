@@ -33,6 +33,7 @@ final class DictationCoordinator {
 
     private func openPanel() {
         state = .listening
+        languageManager.resetActiveLocale()
         let vc = DictationViewController()
         vc.coordinator = self
         let p = DictationPanel(contentViewController: vc)
@@ -40,6 +41,7 @@ final class DictationCoordinator {
         p.makeKeyAndOrderFront(nil)
         panel = p
         vc.setListening(true)
+        updateLanguageBadge()
         startSpeech()
     }
 
@@ -55,6 +57,24 @@ final class DictationCoordinator {
     /// the model's accumulated context for the previous utterance is discarded.
     func userDidType() {
         Task { await speechEngine?.resetSession() }
+    }
+
+    /// Tab key handler: cycle to the next enabled language and restart the ASR session.
+    func switchLanguage() {
+        guard languageManager.enabledLocales.count > 1 else { return }
+        languageManager.cycleToNextLocale()
+        updateLanguageBadge()
+        Task { await speechEngine?.resetSession() }
+    }
+
+    private func updateLanguageBadge() {
+        let vc = panel?.contentViewController as? DictationViewController
+        if languageManager.enabledLocales.count > 1 {
+            let code = languageManager.activeLocale.language.languageCode?.identifier.uppercased()
+            vc?.setLanguageBadge(code)
+        } else {
+            vc?.setLanguageBadge(nil)
+        }
     }
 
     private func commitAndPaste() {

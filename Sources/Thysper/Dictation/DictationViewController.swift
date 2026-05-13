@@ -19,6 +19,7 @@ final class DictationViewController: NSViewController {
     private let scrollView = NSScrollView()
     private let textView = NSTextView()
     private let hintLabel = NSTextField(labelWithString: "")
+    private let languageBadge = NSTextField(labelWithString: "")
 
     private static func hintAttributedString() -> NSAttributedString {
         let key = HotkeyKey.stored
@@ -81,6 +82,7 @@ final class DictationViewController: NSViewController {
 
         setupTextView()
         setupHintLabel()
+        setupLanguageBadge()
         setupLayout()
     }
 
@@ -122,6 +124,15 @@ final class DictationViewController: NSViewController {
         view.addSubview(hintLabel)
     }
 
+    private func setupLanguageBadge() {
+        languageBadge.font = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+        languageBadge.textColor = NSColor.secondaryLabelColor
+        languageBadge.alignment = .right
+        languageBadge.isHidden = true
+        languageBadge.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(languageBadge)
+    }
+
     private func setupLayout() {
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
@@ -134,6 +145,9 @@ final class DictationViewController: NSViewController {
             hintLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hintLabel.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 2),
             hintLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
+
+            languageBadge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
+            languageBadge.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
         ])
     }
 
@@ -241,11 +255,36 @@ final class DictationViewController: NSViewController {
             super.keyDown(with: event)
         }
     }
+
+    /// Shows a 2-letter language code badge in the top-right corner.
+    /// Pass nil to hide it.
+    func setLanguageBadge(_ code: String?) {
+        if let code {
+            languageBadge.stringValue = code
+            languageBadge.isHidden = false
+            // Brief pop animation.
+            languageBadge.layer?.removeAllAnimations()
+            let anim = CAKeyframeAnimation(keyPath: "transform.scale")
+            anim.values = [1.0, 1.4, 1.0]
+            anim.duration = 0.22
+            languageBadge.layer?.add(anim, forKey: "pop")
+        } else {
+            languageBadge.isHidden = true
+        }
+    }
 }
 
 // MARK: - NSTextViewDelegate
 
 extension DictationViewController: NSTextViewDelegate {
+    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertTab(_:)) {
+            coordinator?.switchLanguage()
+            return true // Consume — don't insert a tab character.
+        }
+        return false
+    }
+
     func textViewDidChangeSelection(_ notification: Notification) {
         guard !ignoringSelectionChange else { return }
         // User moved the cursor — re-anchor speech to the new position.
