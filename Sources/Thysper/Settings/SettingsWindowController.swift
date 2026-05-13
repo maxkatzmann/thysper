@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 /// Four-tab settings window: Setup · Models · Hotkey · General.
 @MainActor
@@ -47,6 +48,14 @@ final class SettingsWindowController: NSWindowController {
         ])
     }
 
+    /// Refresh just the Setup tab (e.g. after mic permission changes).
+    private func refreshSetupTab() {
+        guard let item = tabView.tabViewItem(at: 0) as NSTabViewItem? else {
+            buildUI(); return
+        }
+        item.view = setupTab()
+    }
+
     /// Refresh just the Models tab in-place (called after download/remove).
     private func refreshModelsTab() {
         guard let item = tabView.tabViewItem(at: 1) as NSTabViewItem? else {
@@ -75,22 +84,14 @@ final class SettingsWindowController: NSWindowController {
         let title = NSTextField(labelWithString: "Getting Started")
         title.font = NSFont.boldSystemFont(ofSize: 16)
 
-        let micPermission = permissionRow(
-            icon: "mic.fill",
-            label: "Microphone",
-            detail: "Required for audio capture",
-            action: #selector(openMicSettings)
-        )
-        let axPermission = permissionRow(
+        stack.addArrangedSubview(title)
+        stack.addArrangedSubview(micPermissionRow())
+        stack.addArrangedSubview(permissionRow(
             icon: "keyboard",
             label: "Accessibility",
             detail: "Required for global hotkey & paste",
             action: #selector(openAxSettings)
-        )
-
-        stack.addArrangedSubview(title)
-        stack.addArrangedSubview(micPermission)
-        stack.addArrangedSubview(axPermission)
+        ))
 
         v.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -99,6 +100,54 @@ final class SettingsWindowController: NSWindowController {
             stack.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
         ])
         return v
+    }
+
+    /// Builds the microphone row with a state-aware button:
+    ///  • Not determined → "Enable"  (triggers the system dialog in-place)
+    ///  • Authorized      → "✓ Granted" (disabled)
+    ///  • Denied/restricted → "Open Settings…"
+    private func micPermissionRow() -> NSView {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        let (buttonTitle, action, enabled): (String, Selector, Bool)
+        switch status {
+        case .authorized:
+            (buttonTitle, action, enabled) = ("✓ Granted", #selector(openMicSettings), false)
+        case .denied, .restricted:
+            (buttonTitle, action, enabled) = ("Open Settings…", #selector(openMicSettings), true)
+        default: // .notDetermined
+            (buttonTitle, action, enabled) = ("Enable", #selector(requestMicPermission), true)
+        }
+
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 8
+
+        let img = NSImageView()
+        img.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: nil)
+        img.contentTintColor = .secondaryLabelColor
+        img.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        let labelStack = NSStackView()
+        labelStack.orientation = .vertical
+        labelStack.alignment = .leading
+        labelStack.spacing = 2
+        let titleLabel = NSTextField(labelWithString: "Microphone")
+        titleLabel.font = NSFont.systemFont(ofSize: 13)
+        let detailLabel = NSTextField(labelWithString: "Required for audio capture")
+        detailLabel.font = NSFont.systemFont(ofSize: 11)
+        detailLabel.textColor = .secondaryLabelColor
+        labelStack.addArrangedSubview(titleLabel)
+        labelStack.addArrangedSubview(detailLabel)
+
+        let btn = NSButton(title: buttonTitle, target: self, action: action)
+        btn.bezelStyle = .rounded
+        btn.isEnabled = enabled
+        btn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        row.addArrangedSubview(img)
+        row.addArrangedSubview(labelStack)
+        row.addArrangedSubview(btn)
+        return row
     }
 
     private func modelsTab() -> NSView {
@@ -250,6 +299,12 @@ final class SettingsWindowController: NSWindowController {
     }
 
     // MARK: - Actions
+
+    @objc private func requestMicPermission() {
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshSetupTab() }
+        }
+    }
 
     @objc private func openMicSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)

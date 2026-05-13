@@ -29,13 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dictationCoordinator: coordinator
         )
 
-        // Request microphone permission early, show onboarding if needed
-        Task {
-            await guard_.requestMicrophonePermission()
-            await MainActor.run {
-                guard_.checkAndPresent(settingsWindowController: settings)
-            }
-        }
+        // Show onboarding if any prerequisite is missing (no eager mic request)
+        guard_.checkAndPresent(settingsWindowController: settings)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
