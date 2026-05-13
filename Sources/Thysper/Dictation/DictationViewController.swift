@@ -26,7 +26,7 @@ final class DictationViewController: NSViewController {
     let font = NSFont.systemFont(ofSize: 11)
     let color = NSColor.secondaryLabelColor
     let para = NSMutableParagraphStyle()
-    para.alignment = .center
+    para.alignment = .right
     let baseAttrs: [NSAttributedString.Key: Any] = [
       .font: font, .foregroundColor: color, .paragraphStyle: para,
     ]
@@ -53,7 +53,7 @@ final class DictationViewController: NSViewController {
     if showTab {
       result.append(NSAttributedString(string: "  ·  ⇥ Language", attributes: baseAttrs))
     }
-    // Apply paragraph style (centering) over the whole string — must be done after
+    // Apply paragraph style over the whole string — must be done after
     // assembly because NSTextAttachment runs don't inherit it automatically.
     result.addAttribute(
       .paragraphStyle, value: para,
@@ -127,7 +127,7 @@ final class DictationViewController: NSViewController {
   private func setupHintLabel() {
     hintLabel.font = NSFont.systemFont(ofSize: 11)
     hintLabel.textColor = NSColor.secondaryLabelColor
-    hintLabel.alignment = .center
+    hintLabel.alignment = .right
     hintLabel.attributedStringValue = DictationViewController.hintAttributedString(showTab: false)
     hintLabel.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(hintLabel)
@@ -136,7 +136,7 @@ final class DictationViewController: NSViewController {
   private func setupLanguageBadge() {
     languageBadge.font = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
     languageBadge.textColor = NSColor.secondaryLabelColor
-    languageBadge.alignment = .right
+    languageBadge.alignment = .left
     languageBadge.isHidden = true
     languageBadge.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(languageBadge)
@@ -150,13 +150,15 @@ final class DictationViewController: NSViewController {
       scrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
       scrollView.heightAnchor.constraint(lessThanOrEqualToConstant: 280),
 
-      hintLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      hintLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      hintLabel.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 2),
-      hintLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
+      // Bottom bar: language badge left, hint right, both on the same baseline row.
+      languageBadge.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+      languageBadge.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 2),
+      languageBadge.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8),
 
-      languageBadge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-      languageBadge.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+      hintLabel.leadingAnchor.constraint(equalTo: languageBadge.trailingAnchor, constant: 4),
+      hintLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+      hintLabel.topAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: 2),
+      hintLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8),
     ])
   }
 
