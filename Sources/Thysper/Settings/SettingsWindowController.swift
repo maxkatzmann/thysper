@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ApplicationServices
 
 /// Four-tab settings window: Setup · Models · Hotkey · General.
 @MainActor
@@ -19,6 +20,7 @@ final class SettingsWindowController: NSWindowController {
         window.title = "Thysper Settings"
         window.center()
         super.init(window: window)
+        window.delegate = self
         buildUI()
     }
 
@@ -86,12 +88,7 @@ final class SettingsWindowController: NSWindowController {
 
         stack.addArrangedSubview(title)
         stack.addArrangedSubview(micPermissionRow())
-        stack.addArrangedSubview(permissionRow(
-            icon: "keyboard",
-            label: "Accessibility",
-            detail: "Required for global hotkey & paste",
-            action: #selector(openAxSettings)
-        ))
+        stack.addArrangedSubview(axPermissionRow())
 
         v.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -134,6 +131,46 @@ final class SettingsWindowController: NSWindowController {
         let titleLabel = NSTextField(labelWithString: "Microphone")
         titleLabel.font = NSFont.systemFont(ofSize: 13)
         let detailLabel = NSTextField(labelWithString: "Required for audio capture")
+        detailLabel.font = NSFont.systemFont(ofSize: 11)
+        detailLabel.textColor = .secondaryLabelColor
+        labelStack.addArrangedSubview(titleLabel)
+        labelStack.addArrangedSubview(detailLabel)
+
+        let btn = NSButton(title: buttonTitle, target: self, action: action)
+        btn.bezelStyle = .rounded
+        btn.isEnabled = enabled
+        btn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        row.addArrangedSubview(img)
+        row.addArrangedSubview(labelStack)
+        row.addArrangedSubview(btn)
+        return row
+    }
+
+    /// Accessibility row: "Enable" triggers AXIsProcessTrustedWithOptions (shows system prompt
+    /// directing the user to System Settings). Shows "✓ Granted" once trusted.
+    private func axPermissionRow() -> NSView {
+        let trusted = AXIsProcessTrusted()
+        let (buttonTitle, action, enabled): (String, Selector, Bool) = trusted
+            ? ("✓ Granted", #selector(openAxSettings), false)
+            : ("Enable",    #selector(requestAxPermission), true)
+
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 8
+
+        let img = NSImageView()
+        img.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
+        img.contentTintColor = .secondaryLabelColor
+        img.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        let labelStack = NSStackView()
+        labelStack.orientation = .vertical
+        labelStack.alignment = .leading
+        labelStack.spacing = 2
+        let titleLabel = NSTextField(labelWithString: "Accessibility")
+        titleLabel.font = NSFont.systemFont(ofSize: 13)
+        let detailLabel = NSTextField(labelWithString: "Required for global hotkey & paste")
         detailLabel.font = NSFont.systemFont(ofSize: 11)
         detailLabel.textColor = .secondaryLabelColor
         labelStack.addArrangedSubview(titleLabel)
@@ -306,6 +343,15 @@ final class SettingsWindowController: NSWindowController {
         }
     }
 
+    @objc private func requestAxPermission() {
+        // Prompts the system alert that directs the user to System Settings > Accessibility.
+        // "AXTrustedCheckOptionPrompt" is the raw key for kAXTrustedCheckOptionPrompt.
+        // We use the string literal to avoid Swift 6 strict-concurrency issues with the CF global.
+        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        AXIsProcessTrustedWithOptions(opts)
+        // The row will refresh via windowDidBecomeKey when the user returns to the app.
+    }
+
     @objc private func openMicSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
@@ -331,5 +377,15 @@ final class SettingsWindowController: NSWindowController {
     @objc private func toggleLaunchAtLogin(_ sender: NSSwitch) {
         UserDefaults.standard.set(sender.state == .on, forKey: "launchAtLogin")
         // ServiceManagement registration would go here for a full implementation
+    }
+}
+
+// MARK: - NSWindowDelegate
+
+extension SettingsWindowController: NSWindowDelegate {
+    /// Refresh the Setup tab whenever the settings window regains focus — the user
+    /// may have just come back from granting Accessibility in System Settings.
+    func windowDidBecomeKey(_ notification: Notification) {
+        refreshSetupTab()
     }
 }
