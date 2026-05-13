@@ -86,9 +86,16 @@ final class SettingsWindowController: NSWindowController {
         let title = NSTextField(labelWithString: "Getting Started")
         title.font = NSFont.boldSystemFont(ofSize: 16)
 
+        let micRow = micPermissionRow()
+        let axRow  = axPermissionRow()
+
         stack.addArrangedSubview(title)
-        stack.addArrangedSubview(micPermissionRow())
-        stack.addArrangedSubview(axPermissionRow())
+        stack.addArrangedSubview(micRow)
+        stack.addArrangedSubview(axRow)
+
+        // Rows must fill the stack's full width so their buttons can sit at the trailing edge.
+        micRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        axRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
         v.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -117,6 +124,7 @@ final class SettingsWindowController: NSWindowController {
 
         let row = NSStackView()
         row.orientation = .horizontal
+        row.distribution = .fill
         row.spacing = 8
 
         let img = NSImageView()
@@ -128,6 +136,7 @@ final class SettingsWindowController: NSWindowController {
         labelStack.orientation = .vertical
         labelStack.alignment = .leading
         labelStack.spacing = 2
+        labelStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let titleLabel = NSTextField(labelWithString: "Microphone")
         titleLabel.font = NSFont.systemFont(ofSize: 13)
         let detailLabel = NSTextField(labelWithString: "Required for audio capture")
@@ -157,6 +166,7 @@ final class SettingsWindowController: NSWindowController {
 
         let row = NSStackView()
         row.orientation = .horizontal
+        row.distribution = .fill
         row.spacing = 8
 
         let img = NSImageView()
@@ -168,6 +178,7 @@ final class SettingsWindowController: NSWindowController {
         labelStack.orientation = .vertical
         labelStack.alignment = .leading
         labelStack.spacing = 2
+        labelStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let titleLabel = NSTextField(labelWithString: "Accessibility")
         titleLabel.font = NSFont.systemFont(ofSize: 13)
         let detailLabel = NSTextField(labelWithString: "Required for global hotkey & paste")
