@@ -69,12 +69,14 @@ final class DictationCoordinator {
 
     private func updateLanguageBadge() {
         let vc = panel?.contentViewController as? DictationViewController
-        if languageManager.enabledLocales.count > 1 {
+        let multiLang = languageManager.enabledLocales.count > 1
+        if multiLang {
             let code = languageManager.activeLocale.language.languageCode?.identifier.uppercased()
             vc?.setLanguageBadge(code)
         } else {
             vc?.setLanguageBadge(nil)
         }
+        vc?.setHint(showTab: multiLang)
     }
 
     private func commitAndPaste() {
