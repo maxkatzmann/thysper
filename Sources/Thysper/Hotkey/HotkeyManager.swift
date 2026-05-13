@@ -2,6 +2,51 @@ import AppKit
 import Carbon.HIToolbox
 import os
 
+// MARK: - HotkeyKey
+
+enum HotkeyKey: String, CaseIterable {
+    case globe        = "globe"
+    case rightCommand = "rightCommand"
+
+    /// Short human-readable label (used in menus and hint labels).
+    var menuLabel: String {
+        switch self {
+        case .globe:        return "Globe"
+        case .rightCommand: return "Right Command"
+        }
+    }
+
+    /// SF Symbol name for this key.
+    var sfSymbolName: String {
+        switch self {
+        case .globe:        return "globe"
+        case .rightCommand: return "command"
+        }
+    }
+
+    var displayName: String { menuLabel }
+
+    /// CGEventType.flagsChanged keyCode for this key.
+    var keyCode: Int64 {
+        switch self {
+        case .globe:        return 63  // kVK_Function
+        case .rightCommand: return 54  // kVK_RightCommand
+        }
+    }
+
+    /// The CGEventFlags bit that indicates this key is held down.
+    var downFlag: CGEventFlags {
+        switch self {
+        case .globe:        return .maskSecondaryFn
+        case .rightCommand: return .maskCommand
+        }
+    }
+
+    static var stored: HotkeyKey {
+        HotkeyKey(rawValue: UserDefaults.standard.string(forKey: "hotkeyKey") ?? "") ?? .globe
+    }
+}
+
 // MARK: - Delegate
 
 @MainActor
@@ -131,22 +176,22 @@ final class HotkeyManager: @unchecked Sendable {
     }
 
     fileprivate func receiveFlagsChanged(keyCode: Int64, flags: CGEventFlags) {
-        // Log ALL flagsChanged so we can diagnose which keyCode Globe sends.
-        log.debug("flagsChanged: keyCode=\(keyCode) flags=0x\(String(flags.rawValue, radix: 16)) fn=\(flags.contains(.maskSecondaryFn))")
+        log.debug("flagsChanged: keyCode=\(keyCode) flags=0x\(String(flags.rawValue, radix: 16))")
 
-        guard keyCode == 63 else { return } // kVK_Function = 63 (Globe/fn)
+        let key = HotkeyKey.stored
+        guard keyCode == key.keyCode else { return }
 
-        let isFnDown = flags.contains(.maskSecondaryFn)
+        let isDown = flags.contains(key.downFlag)
 
-        if isFnDown {
+        if isDown {
             if pressTime == nil { pressTime = Date() }
         } else {
             guard let t = pressTime else { return }
             pressTime = nil
             let elapsed = Date().timeIntervalSince(t)
-            log.debug("Globe key released after \(String(format: "%.3f", elapsed))s (threshold \(self.tapThreshold)s)")
+            log.debug("\(key.displayName) released after \(String(format: "%.3f", elapsed))s (threshold \(self.tapThreshold)s)")
             if elapsed < tapThreshold {
-                log.info("Globe tap detected → triggering hotkey")
+                log.info("\(key.displayName) tap detected → triggering hotkey")
                 Task { @MainActor [weak self] in self?.delegate?.hotkeyTriggered() }
             }
         }

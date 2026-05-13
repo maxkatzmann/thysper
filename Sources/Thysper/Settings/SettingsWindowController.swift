@@ -221,25 +221,48 @@ final class SettingsWindowController: NSWindowController {
 
     private func hotkeyTab() -> NSView {
         let v = NSView()
-        let label = NSTextField(labelWithString: "Global hotkey: Globe/Fn key (single tap)")
+
+        let label = NSTextField(labelWithString: "Trigger key")
         label.font = NSFont.systemFont(ofSize: 13)
         label.translatesAutoresizingMaskIntoConstraints = false
 
+        let popup = NSPopUpButton()
+        for key in HotkeyKey.allCases {
+            popup.addItem(withTitle: key.menuLabel)
+            if let img = NSImage(systemSymbolName: key.sfSymbolName, accessibilityDescription: nil) {
+                popup.lastItem?.image = img
+            }
+            popup.lastItem?.representedObject = key
+        }
+        // Reflect current selection.
+        let current = HotkeyKey.stored
+        if let idx = HotkeyKey.allCases.firstIndex(of: current) {
+            popup.selectItem(at: idx)
+        }
+        popup.target = self
+        popup.action = #selector(hotkeySelectionChanged(_:))
+        popup.translatesAutoresizingMaskIntoConstraints = false
+
         let note = NSTextField(wrappingLabelWithString:
-            "The Globe key (🌐) is used by default. Future versions will allow customizing the key.")
+            "A single tap triggers the dictation panel. Hold for longer than 0.35 s to use the key normally.")
         note.font = NSFont.systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
 
         v.addSubview(label)
+        v.addSubview(popup)
         v.addSubview(note)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            label.centerYAnchor.constraint(equalTo: popup.centerYAnchor),
             label.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+
+            popup.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            popup.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+
             note.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
             note.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
-            note.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
+            note.topAnchor.constraint(equalTo: popup.bottomAnchor, constant: 10),
         ])
         return v
     }
@@ -383,6 +406,11 @@ final class SettingsWindowController: NSWindowController {
         let modelId = sender.identifier!.rawValue
         modelManager.remove(modelId: modelId)
         refreshModelsTab()
+    }
+
+    @objc private func hotkeySelectionChanged(_ sender: NSPopUpButton) {
+        guard let key = sender.selectedItem?.representedObject as? HotkeyKey else { return }
+        UserDefaults.standard.set(key.rawValue, forKey: "hotkeyKey")
     }
 
     @objc private func toggleLaunchAtLogin(_ sender: NSSwitch) {

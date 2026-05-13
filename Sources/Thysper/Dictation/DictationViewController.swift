@@ -6,7 +6,7 @@ import os
 /// Layout:
 ///   ┌─────────────────────────────────────┐
 ///   │  [waveform icon]  text…             │
-///   │  Globe=commit · Esc=cancel          │
+///   │  🌐/Right⌘=commit · Esc=cancel      │
 ///   └─────────────────────────────────────┘
 final class DictationViewController: NSViewController {
 
@@ -18,7 +18,39 @@ final class DictationViewController: NSViewController {
     // The user-editable text view
     private let scrollView = NSScrollView()
     private let textView = NSTextView()
-    private let hintLabel = NSTextField(labelWithString: "Globe key = commit  ·  Esc = cancel")
+    private let hintLabel = NSTextField(labelWithString: "")
+
+    private static func hintAttributedString() -> NSAttributedString {
+        let key = HotkeyKey.stored
+        let font = NSFont.systemFont(ofSize: 11)
+        let color = NSColor.secondaryLabelColor
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        let baseAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: para]
+
+        func symbolAttachment(_ name: String) -> NSAttributedString {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+            guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(cfg) else {
+                return NSAttributedString(string: name, attributes: baseAttrs)
+            }
+            let att = NSTextAttachment()
+            att.image = img
+            att.bounds = CGRect(x: 0, y: -2, width: img.size.width, height: img.size.height)
+            return NSAttributedString(attachment: att)
+        }
+
+        let result = NSMutableAttributedString()
+        result.append(symbolAttachment(key.sfSymbolName))
+        result.append(NSAttributedString(string: " Commit  ·  ", attributes: baseAttrs))
+        result.append(symbolAttachment("escape"))
+        result.append(NSAttributedString(string: " Cancel", attributes: baseAttrs))
+        // Apply paragraph style (centering) over the whole string — must be done after
+        // assembly because NSTextAttachment runs don't inherit it automatically.
+        result.addAttribute(.paragraphStyle, value: para,
+                            range: NSRange(location: 0, length: result.length))
+        return result
+    }
 
     // Tracks the last range that speech wrote so we can replace partial results
     private var speechRange: NSRange = NSRange(location: 0, length: 0)
@@ -85,6 +117,7 @@ final class DictationViewController: NSViewController {
         hintLabel.font = NSFont.systemFont(ofSize: 11)
         hintLabel.textColor = NSColor.secondaryLabelColor
         hintLabel.alignment = .center
+        hintLabel.attributedStringValue = DictationViewController.hintAttributedString()
         hintLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hintLabel)
     }
