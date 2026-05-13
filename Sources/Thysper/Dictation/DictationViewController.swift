@@ -186,6 +186,14 @@ final class DictationViewController: NSViewController {
         (view.window as? DictationPanel)?.resizeToFit(contentHeight: max(total, 80))
     }
 
+    // MARK: - Listening state
+
+    /// Updates the insertion-point color to reflect the current dictation state.
+    /// Red = actively listening; default accent = paused / idle.
+    func setListening(_ listening: Bool) {
+        textView.insertionPointColor = listening ? .systemRed : .controlAccentColor
+    }
+
     // MARK: - Keyboard handling
 
     /// Escape via the standard AppKit action message (sent before keyDown).

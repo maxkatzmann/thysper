@@ -8,7 +8,6 @@ final class DictationCoordinator {
     private let hotkeyManager = HotkeyManager()
     private var panel: DictationPanel?
     private var speechEngine: SpeechEngine?
-    private var cursorHUD: CursorHUD?
 
     private enum State { case idle, listening, paused }
     private var state: State = .idle
@@ -38,8 +37,7 @@ final class DictationCoordinator {
         p.positionNearCursor()
         p.makeKeyAndOrderFront(nil)
         panel = p
-        cursorHUD = CursorHUD()
-        cursorHUD?.show(status: "Listening…")
+        vc.setListening(true)
         startSpeech()
     }
 
@@ -48,8 +46,6 @@ final class DictationCoordinator {
         stopSpeech()
         panel?.orderOut(nil)
         panel = nil
-        cursorHUD?.hide()
-        cursorHUD = nil
         state = .idle
     }
 
@@ -68,8 +64,6 @@ final class DictationCoordinator {
         stopSpeech()
         panel?.orderOut(nil)
         panel = nil
-        cursorHUD?.hide()
-        cursorHUD = nil
         state = .idle
         guard !text.isEmpty else { return }
         PasteCoordinator.paste(text: text)
@@ -102,21 +96,19 @@ final class DictationCoordinator {
                         DispatchQueue.main.async {
                             guard let self, self.state == .listening else { return }
                             self.state = .paused
-                            self.cursorHUD?.show(status: "Paused")
+                            (self.panel?.contentViewController as? DictationViewController)?.setListening(false)
                         }
                     },
                     onSpeechResumed: { [weak self] in
                         DispatchQueue.main.async {
                             guard let self, self.state == .paused else { return }
                             self.state = .listening
-                            self.cursorHUD?.show(status: "Listening…")
+                            (self.panel?.contentViewController as? DictationViewController)?.setListening(true)
                         }
                     }
                 ))
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.cursorHUD?.show(status: "⚠︎ \(error.localizedDescription)")
-                }
+                // Speech engine failed to start — nothing to show without the HUD.
             }
         }
     }
