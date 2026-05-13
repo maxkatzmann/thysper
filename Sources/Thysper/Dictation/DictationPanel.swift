@@ -41,17 +41,15 @@ final class DictationPanel: NSPanel {
 
     // MARK: - Positioning
 
-    /// Position the panel centered horizontally, just above the cursor.
+    /// Position the panel in the centre of the screen the cursor is on.
     func positionNearCursor() {
         let cursor = NSEvent.mouseLocation
         let screen = NSScreen.screens.first(where: { NSMouseInRect(cursor, $0.frame, false) })
                     ?? NSScreen.main ?? NSScreen.screens[0]
 
-        let x = min(
-            max(cursor.x - Self.panelWidth / 2, screen.visibleFrame.minX + 8),
-            screen.visibleFrame.maxX - Self.panelWidth - 8
-        )
-        let y = min(cursor.y + 40, screen.visibleFrame.maxY - Self.panelMinHeight - 8)
+        let sf = screen.visibleFrame
+        let x = sf.midX - Self.panelWidth / 2
+        let y = sf.midY - Self.panelMinHeight / 2
 
         setFrameOrigin(NSPoint(x: x, y: y))
     }
