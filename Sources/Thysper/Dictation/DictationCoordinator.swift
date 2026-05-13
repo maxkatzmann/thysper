@@ -53,6 +53,12 @@ final class DictationCoordinator {
         state = .idle
     }
 
+    /// Called when the user edits the text field — resets the ASR session so
+    /// the model's accumulated context for the previous utterance is discarded.
+    func userDidType() {
+        Task { await speechEngine?.resetSession() }
+    }
+
     private func commitAndPaste() {
         guard let vc = panel?.contentViewController as? DictationViewController else {
             cancelPanel()

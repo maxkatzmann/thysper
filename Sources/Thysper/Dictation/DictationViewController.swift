@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 /// View controller for the floating dictation panel.
 ///
@@ -8,6 +9,8 @@ import AppKit
 ///   │  Globe=commit · Esc=cancel          │
 ///   └─────────────────────────────────────┘
 final class DictationViewController: NSViewController {
+
+    private let log = Logger(subsystem: "com.thysper", category: "DictationVC")
 
     // Injected by DictationCoordinator
     weak var coordinator: DictationCoordinator?
@@ -111,9 +114,13 @@ final class DictationViewController: NSViewController {
     func append(transcription text: String) {
         guard !text.isEmpty else { return }
 
+        let suppressed = Date() <= suppressSpeechUntil
+        let suppressRemaining = suppressSpeechUntil.timeIntervalSinceNow
+        log.debug("append: text='\(text)' speechRange={\(self.speechRange.location),\(self.speechRange.length)} suppressed=\(suppressed) suppressRemaining=\(String(format: "%.2f", suppressRemaining))s")
+
         // Suppress re-emissions from the model for a brief window after a commit or user edit.
-        guard Date() > suppressSpeechUntil else {
-            // Silently advance anchor to end so the next non-suppressed result appends cleanly.
+        guard !suppressed else {
+            log.debug("append: SUPPRESSED — advancing anchor to end")
             speechRange = NSRange(location: textView.textStorage!.length, length: 0)
             return
         }
@@ -132,6 +139,7 @@ final class DictationViewController: NSViewController {
         textView.scrollRangeToVisible(endRange)
         textView.setSelectedRange(NSRange(location: newLocation, length: 0))
 
+        log.debug("append: WROTE text='\(text)' at {\(self.speechRange.location),\(attrStr.length)} storageLen=\(storage.length)")
         lastPartialText = text
         updateHeight()
     }
@@ -140,6 +148,7 @@ final class DictationViewController: NSViewController {
     /// If `addTrailingSpace` is true, appends a space so the next segment starts fresh.
     func commitPartial(addTrailingSpace: Bool = false) {
         let storage = textView.textStorage!
+        let beforeText = storage.string
         var loc = speechRange.location + speechRange.length
 
         if addTrailingSpace && loc == storage.length {
@@ -152,11 +161,10 @@ final class DictationViewController: NSViewController {
             }
         }
 
+        log.info("commitPartial: committing '\(beforeText)' newAnchor=\(loc) suppressUntil=+0.4s")
         speechRange = NSRange(location: loc, length: 0)
         lastPartialText = ""
-        // Give the model ~0.8 s to settle before accepting new partials.
-        // Parakeet often re-emits the just-committed utterance as the first partial of the next segment.
-        suppressSpeechUntil = Date().addingTimeInterval(0.8)
+        suppressSpeechUntil = Date().addingTimeInterval(0.4)
         textView.setSelectedRange(NSRange(location: loc, length: 0))
     }
 
@@ -190,13 +198,19 @@ final class DictationViewController: NSViewController {
 
 extension DictationViewController: NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
-        // Re-anchor speech writes to after where the user is now.
         let selectionEnd = textView.selectedRange().location
-        if selectionEnd > speechRange.location + speechRange.length {
+        let prevSpeechEnd = speechRange.location + speechRange.length
+        if selectionEnd > prevSpeechEnd {
+            log.info("textDidChange: cursor=\(selectionEnd) > speechEnd=\(prevSpeechEnd) → re-anchor, suppress +0.5s, reset ASR session")
             speechRange = NSRange(location: selectionEnd, length: 0)
             lastPartialText = ""
-            // Brief suppression so an in-flight partial doesn't overwrite the user's edit.
             suppressSpeechUntil = Date().addingTimeInterval(0.5)
+            // Reset the ASR session so the model's accumulated context for the old
+            // utterance is gone — prevents re-emission of the old partial after the
+            // suppression window expires.
+            coordinator?.userDidType()
+        } else {
+            log.debug("textDidChange: cursor=\(selectionEnd) speechEnd=\(prevSpeechEnd) (no re-anchor)")
         }
         // Re-apply base attributes to the full string so user-typed text (which may inherit
         // wrong attributes from adjacent speech runs) always looks uniform.

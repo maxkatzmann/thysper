@@ -57,6 +57,15 @@ actor SpeechEngine {
         log.info("SpeechEngine stopped")
     }
 
+    /// Discard the current streaming session and start a fresh one.
+    /// Call this when the user edits the text field so the model's accumulated
+    /// LSTM/encoder context for the old utterance is cleared.
+    func resetSession() {
+        guard let model else { return }
+        session = try? model.createSession()
+        log.info("SpeechEngine: session reset (user edit)")
+    }
+
     // MARK: - Audio processing
 
     private func handleAudio(_ samples: [Float]) {
@@ -87,8 +96,15 @@ actor SpeechEngine {
         if let partials = try? session.pushAudio(samples) {
             for partial in partials {
                 if partial.isFinal {
+                    log.info("ASR FINAL seg=\(partial.segmentIndex) text='\(partial.text)'")
                     callbacks.onFinalTranscript?(partial.text)
+                    // Reset the streaming session so residual encoder/decoder LSTM state
+                    // from the committed utterance can't cause the model to re-emit the
+                    // same text as the first partial of the next segment.
+                    log.debug("ASR: resetting StreamingSession after final")
+                    self.session = try? model?.createSession()
                 } else if !partial.text.isEmpty {
+                    log.debug("ASR partial seg=\(partial.segmentIndex) text='\(partial.text)'")
                     callbacks.onPartialTranscript?(partial.text)
                 }
             }
