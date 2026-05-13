@@ -14,6 +14,7 @@ final class LanguageManager: ObservableObject {
     private let log = Logger(subsystem: "com.thysper", category: "LanguageManager")
 
     private static let enabledKey = "enabledLocaleIdentifiers"
+    private static let activeIndexKey = "activeLocaleIndex"
 
     // MARK: - Published state
 
@@ -55,8 +56,11 @@ final class LanguageManager: ObservableObject {
             }
         }
         enabledLocales = resolved
-        activeLocale = resolved.first ?? Locale(identifier: "en-US")
-        log.info("LanguageManager init: \(resolved.count) enabled locale(s), active=\(resolved.first?.identifier ?? "none")")
+        let savedIndex = UserDefaults.standard.integer(forKey: Self.activeIndexKey)
+        let clampedIndex = resolved.isEmpty ? 0 : min(savedIndex, resolved.count - 1)
+        activeLocaleIndex = clampedIndex
+        activeLocale = resolved.indices.contains(clampedIndex) ? resolved[clampedIndex] : (resolved.first ?? Locale(identifier: "en-US"))
+        log.info("LanguageManager init: \(resolved.count) enabled locale(s), active=\(self.activeLocale.identifier)")
     }
 
     // MARK: - Public API
@@ -69,6 +73,7 @@ final class LanguageManager: ObservableObject {
         if !locales.contains(activeLocale) {
             activeLocaleIndex = 0
             activeLocale = locales.first ?? Locale(identifier: "en-US")
+            UserDefaults.standard.set(0, forKey: Self.activeIndexKey)
         }
         log.info("Enabled locales updated: \(locales.map(\.identifier))")
     }
@@ -81,15 +86,13 @@ final class LanguageManager: ObservableObject {
         guard enabledLocales.count > 1 else { return activeLocale }
         activeLocaleIndex = (activeLocaleIndex + 1) % enabledLocales.count
         activeLocale = enabledLocales[activeLocaleIndex]
+        UserDefaults.standard.set(activeLocaleIndex, forKey: Self.activeIndexKey)
         log.info("Language cycled to \(self.activeLocale.identifier)")
         return activeLocale
     }
 
-    /// Reset active locale back to the first in the enabled list (called on session start).
-    func resetActiveLocale() {
-        activeLocaleIndex = 0
-        activeLocale = enabledLocales.first ?? Locale(identifier: "en-US")
-    }
+    /// No-op — active locale is now persisted across sessions.
+    func resetActiveLocale() {}
 
     /// Creates a `SpeechTranscriber` for the currently active locale.
     func makeTranscriber() async -> SpeechTranscriber {
