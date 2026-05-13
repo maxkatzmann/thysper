@@ -1,20 +1,21 @@
 import AppKit
 import AVFoundation
+import Speech
 
 /// Checks first-launch prerequisites and shows the onboarding/settings window if needed.
 ///
 /// Prerequisites:
 ///  1. Accessibility permission (required for CGEventTap & CGEvent paste)
 ///  2. Microphone permission (required for AVAudioEngine)
-///  3. Parakeet model downloaded
+///  3. Speech asset installed for selected locale (required for SpeechAnalyzer)
 @MainActor
 final class OnboardingGuard {
 
     private weak var settingsWC: SettingsWindowController?
-    private let modelManager: ModelManager
+    private let languageManager: LanguageManager
 
-    init(modelManager: ModelManager) {
-        self.modelManager = modelManager
+    init(languageManager: LanguageManager) {
+        self.languageManager = languageManager
     }
 
     /// Call at app launch. Shows settings/onboarding if any prerequisite is missing.
@@ -32,7 +33,7 @@ final class OnboardingGuard {
     // MARK: - Permission checks
 
     private func needsOnboarding() -> Bool {
-        return !hasAccessibility || !hasModelDownloaded
+        return !hasAccessibility || !languageManager.isAssetReady
     }
 
     var hasAccessibility: Bool { AXIsProcessTrusted() }
@@ -41,9 +42,7 @@ final class OnboardingGuard {
         AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     }
 
-    var hasModelDownloaded: Bool {
-        modelManager.isDownloaded(modelId: ModelManager.defaultModelId)
-    }
+    var hasSpeechAsset: Bool { languageManager.isAssetReady }
 
     /// Request microphone permission (async). Call early in app launch.
     func requestMicrophonePermission() async -> Bool {

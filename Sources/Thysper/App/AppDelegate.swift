@@ -5,23 +5,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarController: MenuBarController?
     private var dictationCoordinator: DictationCoordinator?
     private var settingsWC: SettingsWindowController?
-    private var modelManager: ModelManager?
+    private var languageManager: LanguageManager?
     private var onboardingGuard: OnboardingGuard?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Belt-and-suspenders: ensure we never appear in the Dock.
         NSApp.setActivationPolicy(.accessory)
 
-        let mm = ModelManager()
-        modelManager = mm
+        let lm = LanguageManager()
+        languageManager = lm
 
-        let settings = SettingsWindowController(modelManager: mm)
+        let settings = SettingsWindowController(languageManager: lm)
         settingsWC = settings
 
-        let guard_ = OnboardingGuard(modelManager: mm)
+        let guard_ = OnboardingGuard(languageManager: lm)
         onboardingGuard = guard_
 
-        let coordinator = DictationCoordinator()
+        let coordinator = DictationCoordinator(languageManager: lm)
         dictationCoordinator = coordinator
 
         menuBarController = MenuBarController(

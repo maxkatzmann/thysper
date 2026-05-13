@@ -6,13 +6,15 @@ import AppKit
 final class DictationCoordinator {
 
     private let hotkeyManager = HotkeyManager()
+    private let languageManager: LanguageManager
     private var panel: DictationPanel?
     private var speechEngine: SpeechEngine?
 
     private enum State { case idle, listening, paused }
     private var state: State = .idle
 
-    init() {
+    init(languageManager: LanguageManager) {
+        self.languageManager = languageManager
         hotkeyManager.delegate = self
     }
 
@@ -72,7 +74,7 @@ final class DictationCoordinator {
     // MARK: - Speech
 
     private func startSpeech() {
-        let engine = SpeechEngine()
+        let engine = SpeechEngine(languageManager: languageManager)
         self.speechEngine = engine
 
         Task {

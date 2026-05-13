@@ -1,16 +1,17 @@
 import AppKit
 import AVFoundation
 import ApplicationServices
+import Speech
 
-/// Four-tab settings window: Setup · Models · Hotkey · General.
+/// Four-tab settings window: Setup · Language · Hotkey · General.
 @MainActor
 final class SettingsWindowController: NSWindowController {
 
-    private let modelManager: ModelManager
+    private let languageManager: LanguageManager
     private var tabView: NSTabView!
 
-    init(modelManager: ModelManager) {
-        self.modelManager = modelManager
+    init(languageManager: LanguageManager) {
+        self.languageManager = languageManager
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 360),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -36,10 +37,10 @@ final class SettingsWindowController: NSWindowController {
         tabView.translatesAutoresizingMaskIntoConstraints = false
         tabView.tabViewType = .topTabsBezelBorder
 
-        tabView.addTabViewItem(makeItem(label: "Setup",   view: setupTab()))
-        tabView.addTabViewItem(makeItem(label: "Models",  view: modelsTab()))
-        tabView.addTabViewItem(makeItem(label: "Hotkey",  view: hotkeyTab()))
-        tabView.addTabViewItem(makeItem(label: "General", view: generalTab()))
+        tabView.addTabViewItem(makeItem(label: "Setup",    view: setupTab()))
+        tabView.addTabViewItem(makeItem(label: "Language", view: languageTab()))
+        tabView.addTabViewItem(makeItem(label: "Hotkey",   view: hotkeyTab()))
+        tabView.addTabViewItem(makeItem(label: "General",  view: generalTab()))
 
         window!.contentView!.addSubview(tabView)
         NSLayoutConstraint.activate([
@@ -58,12 +59,12 @@ final class SettingsWindowController: NSWindowController {
         item.view = setupTab()
     }
 
-    /// Refresh just the Models tab in-place (called after download/remove).
-    private func refreshModelsTab() {
+    /// Refresh just the Language tab in-place (called after install/remove).
+    private func refreshLanguageTab() {
         guard let item = tabView.tabViewItem(at: 1) as NSTabViewItem? else {
             buildUI(); return
         }
-        item.view = modelsTab()
+        item.view = languageTab()
     }
 
     private func makeItem(label: String, view: NSView) -> NSTabViewItem {
@@ -198,25 +199,105 @@ final class SettingsWindowController: NSWindowController {
         return row
     }
 
-    private func modelsTab() -> NSView {
+    private func languageTab() -> NSView {
         let v = NSView()
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 12
+        stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        for model in ModelManager.availableModels {
-            stack.addArrangedSubview(modelRow(model))
+        let header = NSTextField(labelWithString: "On-device Language Models")
+        header.font = NSFont.boldSystemFont(ofSize: 13)
+        stack.addArrangedSubview(header)
+
+        let note = NSTextField(wrappingLabelWithString:
+            "Select a language to use for transcription. Models are managed by the system and shared with other apps.")
+        note.font = NSFont.systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+        note.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(note)
+
+        let allLocales = languageManager.supportedLocales
+        if allLocales.isEmpty {
+            let empty = NSTextField(labelWithString: "No supported languages found on this device.")
+            empty.textColor = .secondaryLabelColor
+            empty.font = NSFont.systemFont(ofSize: 12)
+            stack.addArrangedSubview(empty)
+        } else {
+            for locale in allLocales {
+                let row = localeRow(locale)
+                stack.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            }
         }
 
-        v.addSubview(stack)
+        let clip = NSClipView()
+        clip.documentView = stack
+        scroll.contentView = clip
+
+        v.addSubview(scroll)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+            scroll.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
+            scroll.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
+            scroll.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
+            scroll.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -16),
+            stack.widthAnchor.constraint(equalTo: scroll.widthAnchor),
         ])
         return v
+    }
+
+    private func localeRow(_ locale: Locale) -> NSView {
+        let isSelected = languageManager.selectedLocale.identifier == locale.identifier
+        let isInstalled = languageManager.isAssetInstalled(for: locale)
+
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.distribution = .fill
+        row.spacing = 8
+
+        let radioBtn = NSButton(radioButtonWithTitle: languageManager.displayName(locale),
+                                target: self, action: #selector(localeSelected(_:)))
+        radioBtn.state = isSelected ? .on : .off
+        radioBtn.identifier = NSUserInterfaceItemIdentifier(locale.identifier)
+        radioBtn.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let stateLabel = NSTextField(labelWithString: isInstalled ? "✓" : "")
+        stateLabel.textColor = .systemGreen
+        stateLabel.font = NSFont.systemFont(ofSize: 13)
+        stateLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        let installState = languageManager.installState
+        let isInstalling: Bool
+        if case .installing(let loc) = installState, loc.identifier == locale.identifier {
+            isInstalling = true
+        } else {
+            isInstalling = false
+        }
+
+        let actionBtn: NSButton
+        if isInstalled {
+            actionBtn = NSButton(title: "Installed", target: nil, action: nil)
+            actionBtn.isEnabled = false
+        } else if isInstalling {
+            actionBtn = NSButton(title: "Installing…", target: nil, action: nil)
+            actionBtn.isEnabled = false
+        } else {
+            actionBtn = NSButton(title: "Install", target: self, action: #selector(installLocale(_:)))
+            actionBtn.identifier = NSUserInterfaceItemIdentifier(locale.identifier)
+        }
+        actionBtn.bezelStyle = .rounded
+        actionBtn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+
+        row.addArrangedSubview(radioBtn)
+        row.addArrangedSubview(stateLabel)
+        row.addArrangedSubview(actionBtn)
+        return row
     }
 
     private func hotkeyTab() -> NSView {
@@ -325,50 +406,6 @@ final class SettingsWindowController: NSWindowController {
         return row
     }
 
-    private func modelRow(_ model: ModelManager.ModelInfo) -> NSView {
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.spacing = 8
-
-        let info = NSStackView()
-        info.orientation = .vertical
-        info.alignment = .leading
-        info.spacing = 2
-
-        let name = NSTextField(labelWithString: model.displayName)
-        name.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let desc = NSTextField(labelWithString: "\(model.description)  \(model.sizeDescription)")
-        desc.font = NSFont.systemFont(ofSize: 11)
-        desc.textColor = .secondaryLabelColor
-        info.addArrangedSubview(name)
-        info.addArrangedSubview(desc)
-
-        // State-driven button
-        let state = modelManager.modelStates[model.id] ?? .notDownloaded
-        let btn: NSButton
-        switch state {
-        case .notDownloaded:
-            btn = NSButton(title: "Download", target: self, action: #selector(downloadModel(_:)))
-            btn.identifier = NSUserInterfaceItemIdentifier(model.id)
-        case .downloading(let progress):
-            btn = NSButton(title: String(format: "%.0f%%", progress * 100), target: nil, action: nil)
-            btn.isEnabled = false
-        case .downloaded:
-            btn = NSButton(title: "Remove", target: self, action: #selector(removeModel(_:)))
-            btn.identifier = NSUserInterfaceItemIdentifier(model.id)
-        case .failed(let msg):
-            btn = NSButton(title: "Retry", target: self, action: #selector(downloadModel(_:)))
-            btn.identifier = NSUserInterfaceItemIdentifier(model.id)
-            btn.toolTip = msg
-        }
-        btn.bezelStyle = .rounded
-        btn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-
-        row.addArrangedSubview(info)
-        row.addArrangedSubview(btn)
-        return row
-    }
-
     // MARK: - Actions
 
     @objc private func requestMicPermission() {
@@ -394,18 +431,20 @@ final class SettingsWindowController: NSWindowController {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 
-    @objc private func downloadModel(_ sender: NSButton) {
-        let modelId = sender.identifier!.rawValue
-        Task {
-            try? await modelManager.download(modelId: modelId)
-            refreshModelsTab()
-        }
+    @objc private func localeSelected(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        let locale = Locale(identifier: id)
+        languageManager.setLocale(locale)
+        refreshLanguageTab()
     }
 
-    @objc private func removeModel(_ sender: NSButton) {
-        let modelId = sender.identifier!.rawValue
-        modelManager.remove(modelId: modelId)
-        refreshModelsTab()
+    @objc private func installLocale(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        let locale = Locale(identifier: id)
+        Task {
+            try? await languageManager.install(locale: locale)
+            refreshLanguageTab()
+        }
     }
 
     @objc private func hotkeySelectionChanged(_ sender: NSPopUpButton) {

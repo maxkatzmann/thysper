@@ -10,6 +10,9 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>Thysper uses the microphone to transcribe your speech in real time.</string>
 
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Thysper uses on-device speech recognition to transcribe your speech.</string>
+
     <key>NSAppleEventsUsageDescription</key>
     <string>Thysper simulates a paste keystroke to insert dictated text into the active app.</string>
 
