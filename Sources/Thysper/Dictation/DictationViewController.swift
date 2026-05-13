@@ -26,6 +26,8 @@ final class DictationViewController: NSViewController {
     /// After a commit (or user edit), suppress speech insertions briefly so the model
     /// can't re-emit the just-committed utterance into the wrong position.
     private var suppressSpeechUntil: Date = .distantPast
+    /// Prevents our own setSelectedRange calls from being interpreted as user cursor moves.
+    private var ignoringSelectionChange = false
 
     /// All text currently in the text view.
     var currentText: String { textView.string }
@@ -129,6 +131,9 @@ final class DictationViewController: NSViewController {
         // Replace the last partial (tracked by speechRange) with the new text,
         // using explicit attributes so speech text always matches user-typed text.
         let attrStr = NSAttributedString(string: text, attributes: baseTextAttributes)
+        // Guard the whole mutation block so that selection-change notifications fired
+        // by replaceCharacters / setSelectedRange don't trigger a spurious re-anchor.
+        ignoringSelectionChange = true
         storage.replaceCharacters(in: speechRange, with: attrStr)
         let newLength = text.utf16.count
         let newLocation = speechRange.location + newLength
@@ -138,6 +143,7 @@ final class DictationViewController: NSViewController {
         let endRange = NSRange(location: storage.length, length: 0)
         textView.scrollRangeToVisible(endRange)
         textView.setSelectedRange(NSRange(location: newLocation, length: 0))
+        ignoringSelectionChange = false
 
         log.debug("append: WROTE text='\(text)' at {\(self.speechRange.location),\(attrStr.length)} storageLen=\(storage.length)")
         lastPartialText = text
@@ -165,7 +171,9 @@ final class DictationViewController: NSViewController {
         speechRange = NSRange(location: loc, length: 0)
         lastPartialText = ""
         suppressSpeechUntil = Date().addingTimeInterval(0.4)
+        ignoringSelectionChange = true
         textView.setSelectedRange(NSRange(location: loc, length: 0))
+        ignoringSelectionChange = false
     }
 
     // MARK: - Height management
@@ -197,6 +205,19 @@ final class DictationViewController: NSViewController {
 // MARK: - NSTextViewDelegate
 
 extension DictationViewController: NSTextViewDelegate {
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard !ignoringSelectionChange else { return }
+        // User moved the cursor — re-anchor speech to the new position.
+        let cursor = textView.selectedRange().location
+        let currentSpeechEnd = speechRange.location + speechRange.length
+        guard cursor != currentSpeechEnd else { return }
+        log.info("textViewDidChangeSelection: cursor=\(cursor) ≠ speechEnd=\(currentSpeechEnd) → re-anchor, reset ASR session")
+        speechRange = NSRange(location: cursor, length: 0)
+        lastPartialText = ""
+        suppressSpeechUntil = Date().addingTimeInterval(0.3)
+        coordinator?.userDidType()
+    }
+
     func textDidChange(_ notification: Notification) {
         let selectionEnd = textView.selectedRange().location
         let prevSpeechEnd = speechRange.location + speechRange.length
@@ -215,7 +236,9 @@ extension DictationViewController: NSTextViewDelegate {
         // Re-apply base attributes to the full string so user-typed text (which may inherit
         // wrong attributes from adjacent speech runs) always looks uniform.
         let storage = textView.textStorage!
+        ignoringSelectionChange = true
         storage.setAttributes(baseTextAttributes, range: NSRange(location: 0, length: storage.length))
+        ignoringSelectionChange = false
         // Restore typingAttributes so the *next* character typed is also correct.
         textView.typingAttributes = baseTextAttributes
         updateHeight()
