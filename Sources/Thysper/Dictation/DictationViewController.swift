@@ -69,6 +69,9 @@ final class DictationViewController: NSViewController {
   private var suppressSpeechUntil: Date = .distantPast
   /// Prevents our own setSelectedRange calls from being interpreted as user cursor moves.
   private var ignoringSelectionChange = false
+  /// When true, the first character of every partial in the current segment is lowercased
+  /// because the segment starts mid-sentence (no sentence-ending punct before the anchor).
+  private var shouldDecapitalizeCurrentSegment = false
 
   /// All text currently in the text view.
   var currentText: String { textView.string }
@@ -171,7 +174,7 @@ final class DictationViewController: NSViewController {
 
   /// Called by SpeechEngine with each partial/final result.
   /// Replaces the previous partial result with the new text.
-  func append(transcription text: String) {
+  func append(transcription text: String, locale: Locale) {
     guard !text.isEmpty else { return }
 
     let suppressed = Date() <= suppressSpeechUntil
@@ -184,18 +187,34 @@ final class DictationViewController: NSViewController {
     guard !suppressed else {
       log.debug("append: SUPPRESSED — advancing anchor to end")
       speechRange = NSRange(location: textView.textStorage!.length, length: 0)
+      shouldDecapitalizeCurrentSegment = false
       return
+    }
+
+    // On the first partial of a new segment, decide whether to fix mid-sentence capitalisation.
+    // SpeechAnalyzer always capitalises the first word of a fresh session, even when the user is
+    // continuing a sentence. We lower-case it when the preceding context is not a sentence end.
+    if speechRange.length == 0 {
+      shouldDecapitalizeCurrentSegment = needsDecapitalization(at: speechRange.location, locale: locale)
+    }
+
+    let effectiveText: String
+    if shouldDecapitalizeCurrentSegment, let first = text.unicodeScalars.first {
+      let lowered = String(first).lowercased()
+      effectiveText = lowered + text.dropFirst()
+    } else {
+      effectiveText = text
     }
 
     let storage = textView.textStorage!
     // Replace the last partial (tracked by speechRange) with the new text,
     // using explicit attributes so speech text always matches user-typed text.
-    let attrStr = NSAttributedString(string: text, attributes: baseTextAttributes)
+    let attrStr = NSAttributedString(string: effectiveText, attributes: baseTextAttributes)
     // Guard the whole mutation block so that selection-change notifications fired
     // by replaceCharacters / setSelectedRange don't trigger a spurious re-anchor.
     ignoringSelectionChange = true
     storage.replaceCharacters(in: speechRange, with: attrStr)
-    let newLength = text.utf16.count
+    let newLength = effectiveText.utf16.count
     let newLocation = speechRange.location + newLength
     speechRange = NSRange(location: speechRange.location, length: newLength)
 
@@ -206,10 +225,42 @@ final class DictationViewController: NSViewController {
     ignoringSelectionChange = false
 
     log.debug(
-      "append: WROTE text='\(text)' at {\(self.speechRange.location),\(attrStr.length)} storageLen=\(storage.length)"
+      "append: WROTE text='\(effectiveText)' at {\(self.speechRange.location),\(attrStr.length)} storageLen=\(storage.length)"
     )
-    lastPartialText = text
+    lastPartialText = effectiveText
     updateHeight()
+  }
+
+  /// Returns true when the first word of a new segment should be lowercased.
+  /// Criteria: the character before `anchor` (ignoring trailing whitespace) is not a
+  /// sentence-ending punctuation, AND the locale does not capitalize common nouns (German).
+  private func needsDecapitalization(at anchor: Int, locale: Locale) -> Bool {
+    // German (and Luxembourgish) capitalize all nouns — do not interfere.
+    let langCode = locale.language.languageCode?.identifier ?? ""
+    guard langCode != "de", langCode != "lb" else { return false }
+
+    let str = textView.string as NSString
+    guard anchor > 0 else { return false }
+
+    // Walk backwards from anchor, skipping whitespace.
+    var i = anchor - 1
+    while i >= 0 {
+      let c = str.character(at: i)
+      if c == 0x0020 /* space */ || c == 0x0009 /* tab */ { i -= 1; continue }
+      break
+    }
+    guard i >= 0 else { return false }
+
+    // Sentence-ending characters — keep capitalisation after these.
+    let sentenceEnders: Set<unichar> = [
+      0x002E, // .
+      0x0021, // !
+      0x003F, // ?
+      0x2026, // …
+      0x000A, // newline
+      0x000D, // carriage return
+    ]
+    return !sentenceEnders.contains(str.character(at: i))
   }
 
   /// Call when a final transcript segment is confirmed — advances the write cursor.
@@ -233,6 +284,7 @@ final class DictationViewController: NSViewController {
     log.info("commitPartial: committing '\(beforeText)' newAnchor=\(loc) suppressUntil=+0.4s")
     speechRange = NSRange(location: loc, length: 0)
     lastPartialText = ""
+    shouldDecapitalizeCurrentSegment = false
     suppressSpeechUntil = Date().addingTimeInterval(0.4)
     ignoringSelectionChange = true
     textView.setSelectedRange(NSRange(location: loc, length: 0))
@@ -316,6 +368,7 @@ extension DictationViewController: NSTextViewDelegate {
     )
     speechRange = NSRange(location: cursor, length: 0)
     lastPartialText = ""
+    shouldDecapitalizeCurrentSegment = false
     suppressSpeechUntil = Date().addingTimeInterval(0.3)
     coordinator?.userDidType()
   }
@@ -329,6 +382,7 @@ extension DictationViewController: NSTextViewDelegate {
       )
       speechRange = NSRange(location: selectionEnd, length: 0)
       lastPartialText = ""
+      shouldDecapitalizeCurrentSegment = false
       suppressSpeechUntil = Date().addingTimeInterval(0.5)
       // Reset the ASR session so the model's accumulated context for the old
       // utterance is gone — prevents re-emission of the old partial after the

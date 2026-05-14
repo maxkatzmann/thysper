@@ -105,14 +105,15 @@ final class DictationCoordinator {
                     onPartialTranscript: { [weak self] text in
                         DispatchQueue.main.async {
                             guard let self, self.state == .listening else { return }
-                            (self.panel?.contentViewController as? DictationViewController)?.append(transcription: text)
+                            (self.panel?.contentViewController as? DictationViewController)?
+                                .append(transcription: text, locale: self.languageManager.activeLocale)
                         }
                     },
                     onFinalTranscript: { [weak self] text in
                         DispatchQueue.main.async {
                             guard let self else { return }
                             let vc = self.panel?.contentViewController as? DictationViewController
-                            if !text.isEmpty { vc?.append(transcription: text) }
+                            if !text.isEmpty { vc?.append(transcription: text, locale: self.languageManager.activeLocale) }
                             vc?.commitPartial(addTrailingSpace: true)
                         }
                     },
