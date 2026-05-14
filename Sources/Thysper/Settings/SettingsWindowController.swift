@@ -227,9 +227,19 @@ final class SettingsWindowController: NSWindowController {
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
 
-        let clip = NSClipView()
-        clip.documentView = stack
-        scroll.contentView = clip
+        // Wrap the stack in a flipped container. NSClipView adopts the flipped state of its
+        // document view, so y=0 becomes the visual top and the scroll view starts there by default.
+        let container = FlippedView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+
+        scroll.documentView = container
 
         v.addSubview(scroll)
         NSLayoutConstraint.activate([
@@ -237,7 +247,7 @@ final class SettingsWindowController: NSWindowController {
             scroll.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
             scroll.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
             scroll.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -16),
-            stack.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            container.widthAnchor.constraint(equalTo: scroll.widthAnchor),
         ])
         return v
     }
@@ -409,6 +419,14 @@ final class SettingsWindowController: NSWindowController {
         UserDefaults.standard.set(sender.state == .on, forKey: "launchAtLogin")
         // ServiceManagement registration would go here for a full implementation
     }
+}
+
+// MARK: - Helper types
+
+/// A plain NSView whose coordinate system is flipped (y=0 at the visual top).
+/// Used as the NSScrollView document view so the scroll position starts at the top.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 // MARK: - NSWindowDelegate
