@@ -67,6 +67,41 @@ final class DictationPanel: NSPanel {
 
     // MARK: - Key handling
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard modifiers == .command, let chars = event.charactersIgnoringModifiers?.lowercased() else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        let action: Selector?
+        switch chars {
+        case "x":
+            action = #selector(NSText.cut(_:))
+        case "c":
+            action = #selector(NSText.copy(_:))
+        case "v":
+            action = #selector(NSText.paste(_:))
+        case "a":
+            action = #selector(NSText.selectAll(_:))
+        default:
+            action = nil
+        }
+
+        guard let action else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        if let responder = firstResponder, responder.tryToPerform(action, with: self) {
+            return true
+        }
+
+        return super.performKeyEquivalent(with: event)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
