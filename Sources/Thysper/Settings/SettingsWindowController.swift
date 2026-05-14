@@ -3,7 +3,7 @@ import AVFoundation
 import ApplicationServices
 import Speech
 
-/// Four-tab settings window: Setup · Language · Hotkey · General.
+/// Three-tab settings window: Setup · Language · Hotkey.
 @MainActor
 final class SettingsWindowController: NSWindowController {
 
@@ -40,7 +40,6 @@ final class SettingsWindowController: NSWindowController {
         tabView.addTabViewItem(makeItem(label: "Setup",    view: setupTab()))
         tabView.addTabViewItem(makeItem(label: "Language", view: languageTab()))
         tabView.addTabViewItem(makeItem(label: "Hotkey",   view: hotkeyTab()))
-        tabView.addTabViewItem(makeItem(label: "General",  view: generalTab()))
 
         window!.contentView!.addSubview(tabView)
         NSLayoutConstraint.activate([
@@ -310,30 +309,6 @@ final class SettingsWindowController: NSWindowController {
         return v
     }
 
-    private func generalTab() -> NSView {
-        let v = NSView()
-        let label = NSTextField(labelWithString: "Launch at Login")
-        label.font = NSFont.systemFont(ofSize: 13)
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        let toggle = NSSwitch()
-        toggle.state = UserDefaults.standard.bool(forKey: "launchAtLogin") ? .on : .off
-        toggle.target = self
-        toggle.action = #selector(toggleLaunchAtLogin(_:))
-        toggle.translatesAutoresizingMaskIntoConstraints = false
-
-        v.addSubview(label)
-        v.addSubview(toggle)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16),
-            label.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
-            label.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
-            toggle.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -16),
-            toggle.topAnchor.constraint(equalTo: v.topAnchor, constant: 16),
-        ])
-        return v
-    }
-
     // MARK: - Helper views
 
     private func permissionRow(icon: String, label: String, detail: String, action: Selector) -> NSView {
@@ -415,10 +390,6 @@ final class SettingsWindowController: NSWindowController {
         UserDefaults.standard.set(key.rawValue, forKey: "hotkeyKey")
     }
 
-    @objc private func toggleLaunchAtLogin(_ sender: NSSwitch) {
-        UserDefaults.standard.set(sender.state == .on, forKey: "launchAtLogin")
-        // ServiceManagement registration would go here for a full implementation
-    }
 }
 
 // MARK: - Helper types
