@@ -253,7 +253,7 @@ final class DictationViewController: NSViewController {
 
   /// Updates the listening indicator (insertion point color).
   func setListening(_ listening: Bool) {
-    textView.insertionPointColor = listening ? .systemRed : .controlAccentColor
+    textView.insertionPointColor = listening ? .systemRed : .systemBlue
   }
 
   /// Rebuilds the hint label; pass showTab: true when ≥2 languages are enabled.
