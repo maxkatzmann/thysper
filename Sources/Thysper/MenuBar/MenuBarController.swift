@@ -35,6 +35,10 @@ final class MenuBarController {
             action: #selector(startDictating),
             keyEquivalent: ""
         )
+        dictateItem.image = NSImage(
+            systemSymbolName: "mic.fill",
+            accessibilityDescription: "Start Dictating"
+        )
         dictateItem.target = self
         menu.addItem(dictateItem)
 
